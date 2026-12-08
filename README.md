@@ -1,16 +1,16 @@
 # Custom Opencode Docker Environment
 
-A customized Docker environment for `opencode` based on Alpine Linux, including Python and TypeScript development tools.
+A customized Docker environment for `opencode` based on Debian Slim, including Python, TypeScript, and Flutter development tools.
 
 This repo is not affiliated with the official OpenCode.
 
 ## Features
 
-- **Base Image**: `ghcr.io/anomalyco/opencode` (Alpine Linux based)
-- **Essential Tools**: `git`, `curl`, `wget`, `build-base`, `jq`, `unzip`, `tar`
+- **Base Image**: `debian:trixie-slim` (with the official OpenCode Linux x64 CLI binary)
+- **Essential Tools**: `git`, `curl`, `wget`, `build-essential`, `jq`, `unzip`, `tar`, `ripgrep`
 - **Python Stack**: `python3`, `pip`, `ruff`, `black`, `pytest`, `mypy`
 - **TypeScript/Node Stack**: `nodejs`, `npm`, `typescript`, `eslint`, `prettier`
-- **Android Flutter Stack**: `flutter`
+- **Android Flutter Stack**: `flutter`, Android SDK, OpenJDK 21
 - **Easy Orchestration**: Uses `docker-compose` for simplified management.
 
 ## Quick Start

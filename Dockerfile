@@ -3,41 +3,59 @@ ARG USER_ID=1000
 ARG GROUP_ID=1000
 ARG USER_NAME=opencodeuser
 
-FROM ghcr.io/anomalyco/opencode:1.18.31
+FROM debian:trixie-slim
 
 # Re-declare ARGs after FROM
 ARG USER_ID
 ARG GROUP_ID
 ARG USER_NAME
 
-# Install system dependencies using apk (Alpine)
-RUN apk update && apk add --no-cache \
+ENV DEBIAN_FRONTEND=noninteractive
+ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+
+# Install system dependencies using apt (Debian)
+RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     curl \
     wget \
-    build-base \
+    build-essential \
     ca-certificates \
     jq \
     unzip \
     tar \
+    xz-utils \
+    zip \
+    file \
+    ripgrep \
     python3 \
-    py3-pip \
+    python3-pip \
     nodejs \
     npm \
-    shadow \
-    unzip \
-    xz \
-    zip \
-    glu glu-dev \
-    openjdk21-jdk \
+    libglu1-mesa \
+    libglu1-mesa-dev \
+    openjdk-21-jdk \
     bash \
-    libstdc++ \
-    gcompat \
-    libc6-compat
+    clang \
+    cmake \
+    ninja-build \
+    pkg-config \
+    libgtk-3-dev \
+    liblzma-dev \
+    mesa-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install OpenCode CLI binary
+RUN mkdir -p /tmp/opencode-extract && \
+    curl -fsSL "https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-x64.tar.gz" \
+        | tar -xz -C /tmp/opencode-extract && \
+    OPENCODE_BIN="$(find /tmp/opencode-extract -type f -name opencode | head -n 1)" && \
+    test -n "${OPENCODE_BIN}" && \
+    install -m 0755 "${OPENCODE_BIN}" /usr/local/bin/opencode && \
+    rm -rf /tmp/opencode-extract
 
 # Create the group and user with specified UID/GID
 RUN groupadd -o -g ${GROUP_ID} ${USER_NAME} && \
-    useradd -o -u ${USER_ID} -g ${USER_NAME} -m -s /bin/sh ${USER_NAME}
+    useradd -o -u ${USER_ID} -g ${USER_NAME} -m -s /bin/bash ${USER_NAME}
 
 # Create necessary directories and set ownership
 RUN mkdir -p /home/${USER_NAME}/.local/share/opencode \
@@ -56,29 +74,29 @@ RUN pip3 install --no-cache-dir --break-system-packages \
 RUN npm install -g \
     typescript \
     eslint \
-    prettier
+    prettier && \
+    npm cache clean --force
 
-# flutter dev
+# Flutter & Android SDK setup
+ENV ANDROID_HOME=/opt/android-sdk
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
 ENV FLUTTER_HOME=/opt/flutter
 ENV PATH="$PATH:$FLUTTER_HOME/bin:${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${ANDROID_SDK_ROOT}/platform-tools"
 
 # Download and install Android Command Line Tools
 RUN mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools && \
-    wget -O cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" && \
-    unzip cmdline-tools.zip -d ${ANDROID_SDK_ROOT}/cmdline-tools && \
+    wget -O /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" && \
+    unzip /tmp/cmdline-tools.zip -d ${ANDROID_SDK_ROOT}/cmdline-tools && \
     mv ${ANDROID_SDK_ROOT}/cmdline-tools/cmdline-tools ${ANDROID_SDK_ROOT}/cmdline-tools/latest && \
-    rm cmdline-tools.zip
+    rm -f /tmp/cmdline-tools.zip
 
 # Accept Android licenses and install SDK packages
-#RUN yes | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --licenses && \
-#    ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 RUN yes | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --licenses && \
     ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973"
 
 # Install the Flutter SDK (Stable Channel)
 RUN git clone https://github.com/flutter/flutter.git -b stable ${FLUTTER_HOME} && \
-    git config --global --add safe.directory ${FLUTTER_HOME}
+    git config --system --add safe.directory ${FLUTTER_HOME}
 
 # Pre-download Flutter tools and accept Flutter-specific Android licenses
 RUN flutter config --no-analytics && \
@@ -86,8 +104,7 @@ RUN flutter config --no-analytics && \
     yes "y" | flutter doctor --android-licenses && \
     flutter doctor -v
 
-RUN git config --global --add safe.directory /opt/flutter && \
-  chown -R ${USER_NAME} /opt/flutter /opt/android-sdk
+RUN chown -R ${USER_NAME}:${USER_NAME} ${FLUTTER_HOME} ${ANDROID_SDK_ROOT}
 
 # Copy and prepare the entrypoint script
 COPY entrypoint.sh /entrypoint.sh
